@@ -1,5 +1,5 @@
 import BrandLoader from "../../components/admin/BrandLoader";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import AdminLayout, { portalPath } from "../../components/admin/AdminLayout";
@@ -14,6 +14,11 @@ export default function StaffDashboard() {
   const navigate = useNavigate();
   const { role, email, loading: roleLoading } = useAdminRole();
   const { leads, loading, load, counts } = useLeads();
+
+  // Field executives have no leads; their home is the field work page.
+  useEffect(() => {
+    if (role === "field_executive") navigate("/team/field-work", { replace: true });
+  }, [role, navigate]);
 
   const stats = useMemo(() => {
     const c = (s: Lead["status"]) => leads.filter((l) => l.status === s).length;

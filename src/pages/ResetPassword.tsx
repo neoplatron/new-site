@@ -11,7 +11,8 @@ const field =
 // Supabase signs the user in from the link, so a session here means the link was valid.
 export default function ResetPassword() {
   const navigate = useNavigate();
-  const base = useLocation().pathname.startsWith("/team") ? "/team" : "/admin";
+  // /admin, /team or a partner portal (/dealer, /distributor, /franchise)
+  const base = "/" + (useLocation().pathname.split("/")[1] || "admin");
   const [state, setState] = useState<"checking" | "ready" | "invalid">("checking");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");

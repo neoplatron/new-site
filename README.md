@@ -35,3 +35,12 @@
    $$);
    ```
 6. **State column in the Google Sheet**: the website form now sends a separate `state` field to the Apps Script along with `cityState`. Add `e.parameter.state` to the row the script appends if you want it in its own column.
+
+## Partner network and field sales setup
+
+1. **Database**: run `supabase db push` to apply `20261119000000_partners.sql` and `20261119000001_field_sales.sql`. The first one also tightens access (leads now require a telecaller/admin/master role, the staff whitelist is no longer readable by everyone, and revoking a team member removes their role) and turns the old **Sellers** into **partners** (same ids and seller codes, so warranty registrations line up). The old table is kept as `sellers_legacy`.
+2. **Edge function**: `supabase functions deploy create-staff-user` (now also creates partner logins and field executive logins).
+3. **Partners** (`/admin/partners`): add a dealer, distributor or franchise, open it, then **Login** to create their portal login (no email is sent; share the details). They sign in at `/dealer`, `/distributor` or `/franchise`.
+4. **Permissions**: defaults per category are in `/admin/partner-settings`; override one partner under **Permissions** in its drawer. Set monthly MOQ (franchise 35, distributor 200, dealer to be decided) there too.
+5. **Stock**: stock is automatic (sales subtract, delivered orders add). Enter each partner's opening stock under **Stock** in its drawer, otherwise it shows as negative.
+6. **Field sales**: in `/admin/team` add a team member with role **Field executive**. They sign in at `/team`, add prospects and log visits (GPS and photo are required). Review proof at `/admin/field`; manage and convert prospects at `/admin/prospects`. GPS needs HTTPS (works on the deployed site and on localhost).

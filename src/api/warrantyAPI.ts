@@ -20,14 +20,9 @@ export interface PaginationParams {
 }
 
 export async function validateSellerCode(code: string) {
-  const { data, error } = await supabase
-    .from("sellers")
-    .select("id, name, address")
-    .eq("seller_code", code)
-    .single();
-
-  if (error) return null;
-  return data;
+  const { data, error } = await supabase.rpc("validate_seller_code", { code });
+  if (error || !data) return null;
+  return data as unknown as { id: string; name: string; address: string | null };
 }
 
 export async function searchWarranty(query: string) {

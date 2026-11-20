@@ -1,5 +1,7 @@
-// Creates (or resets) an admin/telecaller login with a temporary password.
-// Callable only by a signed-in master. No email is sent: the master hands the
+// Creates (or resets) a login with a temporary password.
+// Staff logins (admin / telecaller / field_executive): callable only by a signed-in master.
+// Partner logins ({ partner_id, email, password }): master or admin; links partners.user_id
+// and never grants a staff role. No email is sent: the master hands the
 // password over, and the user is asked to change it on first login.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -26,13 +28,14 @@ Deno.serve(async (req) => {
       { auth: { persistSession: false } },
     );
 
-    // 1. Caller must be a master.
+    // 1. Identify the caller. Staff logins need a master; partner logins need master or admin.
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     const { data: { user: caller } } = await admin.auth.getUser(token);
     if (!caller) return json({ error: "Not signed in" }, 401);
     const { data: callerRole } = await admin
       .from("user_roles").select("role").eq("user_id", caller.id).maybeSingle();
-    if (callerRole?.role !== "master") return json({ error: "Only the master admin can do this" }, 403);
+    const callerIsMaster = callerRole?.role === "master";
+    const callerIsAdmin = callerIsMaster || callerRole?.role === "admin";
 
     // 2. Validate input.
     const body = await req.json().catch(() => ({}));
@@ -42,16 +45,50 @@ Deno.serve(async (req) => {
     const name = String(body.name ?? "").trim() || null;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email" }, 400);
     if (password.length < 8) return json({ error: "Password must be at least 8 characters" }, 400);
-    if (role !== "admin" && role !== "telecaller") return json({ error: "Invalid role" }, 400);
+    const territory = String(body.territory ?? "").trim() || null;
+    const partnerId = body.partner_id ? String(body.partner_id) : null;
+
+    if (partnerId) {
+      if (!callerIsAdmin) return json({ error: "Only an admin can do this" }, 403);
+    } else {
+      if (!callerIsMaster) return json({ error: "Only the master admin can do this" }, 403);
+      if (!["admin", "telecaller", "field_executive"].includes(role)) return json({ error: "Invalid role" }, 400);
+    }
 
     const { data: existingWl } = await admin
       .from("admin_whitelist").select("role").eq("email", email).maybeSingle();
     if (existingWl?.role === "master") return json({ error: "A master account cannot be changed here" }, 400);
 
+    if (partnerId) {
+      // A staff email must never become a partner login.
+      if (existingWl) return json({ error: "That email belongs to a staff account" }, 400);
+      const { data: partner } = await admin
+        .from("partners").select("id, user_id").eq("id", partnerId).maybeSingle();
+      if (!partner) return json({ error: "Partner not found" }, 404);
+
+      const pAttrs = { password, email_confirm: true, user_metadata: { must_change_password: true } };
+      let uid: string | undefined = partner.user_id ?? undefined;
+      const existing = !!uid;
+      if (uid) {
+        const { error: updErr } = await admin.auth.admin.updateUserById(uid, { email, ...pAttrs });
+        if (updErr) throw updErr;
+      } else {
+        const { data: created, error: createErr } = await admin.auth.admin.createUser({ email, ...pAttrs });
+        if (!created?.user) throw createErr ?? new Error("Could not create login (is that email already in use?)");
+        uid = created.user.id;
+      }
+      const { data: staffRow } = await admin.from("user_roles").select("user_id").eq("user_id", uid).maybeSingle();
+      if (staffRow) return json({ error: "That login already has a staff role" }, 400);
+      const { error: linkErr } = await admin
+        .from("partners").update({ user_id: uid, login_email: email }).eq("id", partnerId);
+      if (linkErr) throw linkErr;
+      return json({ ok: true, existing });
+    }
+
     // 3. Whitelist first, so the signup trigger assigns the role.
     const { error: wlErr } = await admin
       .from("admin_whitelist")
-      .upsert({ email, role, name, created_by: caller.id }, { onConflict: "email" });
+      .upsert({ email, role, name, territory, created_by: caller.id }, { onConflict: "email" });
     if (wlErr) throw wlErr;
 
     // 4. Create the login, or reset the password if it already exists.

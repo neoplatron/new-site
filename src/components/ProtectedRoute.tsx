@@ -29,7 +29,8 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
     }
 
     if (!session) {
-        return <Navigate to={location.pathname.startsWith("/team") ? "/team" : "/admin"} state={{ from: location }} replace />;
+        const portal = ["team", "dealer", "distributor", "franchise"].find((p) => location.pathname === `/${p}` || location.pathname.startsWith(`/${p}/`));
+        return <Navigate to={portal ? `/${portal}` : "/admin"} state={{ from: location }} replace />;
     }
 
     return children;

@@ -11,8 +11,7 @@ import {
     X,
     Eye,
     Shield,
-    ShieldCheck,
-    Edit
+    ShieldCheck
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAdminRole } from "../hooks/useAdminRole";
@@ -21,18 +20,11 @@ import type { Database } from "../integrations/supabase/types";
 import SEO from "../components/SEO";
 
 import { isWarrantyValid } from "../utils/warrantyUtils";
+import { generateTempPassword } from "../utils/credentials";
 
 // Types
-type Seller = Database['public']['Tables']['sellers']['Row'];
 type WarrantyRegistration = Database['public']['Tables']['warranty_registrations']['Row'];
 type WhitelistedAdmin = Database['public']['Tables']['admin_whitelist']['Row'];
-
-// Readable temporary password (no look-alike characters such as 0/O or 1/l).
-function generateTempPassword() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-    const bytes = crypto.getRandomValues(new Uint8Array(10));
-    return Array.from(bytes, (b) => chars[b % chars.length]).join("");
-}
 
 // The list loads only light columns. invoice_data, vehicle_rc_data and installation_photos can hold
 // embedded files (megabytes per row), which made the whole list slow enough to time out.
@@ -42,15 +34,13 @@ type WarrantyListRow = Pick<WarrantyRegistration,
     "id" | "verification_uid" | "warranty_type" | "customer_name" | "phone" | "city" | "state" | "product_type"
     | "vehicle_number" | "installation_date" | "seller_code_used" | "garage_name" | "created_at">;
 
-type Tab = 'sellers' | 'registrations' | 'admins';
+type Tab = 'registrations' | 'admins';
 const TAB_TITLE: Record<Tab, string> = {
-    sellers: "Sellers",
     registrations: "Warranty Registrations",
     admins: "Team & Roles",
 };
 
 export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
-    const [sellers, setSellers] = useState<Seller[]>([]);
     const [registrations, setRegistrations] = useState<WarrantyListRow[]>([]);
     const [viewingId, setViewingId] = useState<string | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -61,23 +51,14 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
 
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
-    const [showAddModal, setShowAddModal] = useState(false);
-    const [editingSeller, setEditingSeller] = useState<Seller | null>(null);
     const [selectedWarranty, setSelectedWarranty] = useState<WarrantyRegistration | null>(null);
     const navigate = useNavigate();
-
-    // Form State
-    const [formData, setFormData] = useState({
-        name: "",
-        address: "",
-        phone: "",
-        email: "",
-    });
 
     // Admin Invite State
     const [inviteEmail, setInviteEmail] = useState("");
     const [inviteName, setInviteName] = useState("");
-    const [inviteRole, setInviteRole] = useState<'admin' | 'telecaller'>('telecaller');
+    const [inviteTerritory, setInviteTerritory] = useState("");
+    const [inviteRole, setInviteRole] = useState<'admin' | 'telecaller' | 'field_executive'>('telecaller');
     const [invitePassword, setInvitePassword] = useState(generateTempPassword);
     const [createdLogin, setCreatedLogin] = useState<{ email: string; password: string; existing: boolean; role: string } | null>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -85,7 +66,7 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
 
     const copyLogin = async () => {
         if (!createdLogin) return;
-        const portal = createdLogin.role === 'telecaller' ? '/team' : '/admin';
+        const portal = createdLogin.role === 'admin' ? '/admin' : '/team';
         const text = `Login: ${window.location.origin}${portal}\nEmail: ${createdLogin.email}\nTemporary password: ${createdLogin.password}`;
         let ok = false;
         try {
@@ -114,8 +95,7 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
             return;
         }
         setSearchTerm("");
-        if (activeTab === 'sellers') fetchSellers();
-        else if (activeTab === 'registrations') fetchRegistrations();
+        if (activeTab === 'registrations') fetchRegistrations();
         else if (activeTab === 'admins') fetchAdmins();
     }, [activeTab, roleLoading, allowed, navigate]);
 
@@ -131,24 +111,6 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
             setAdmins((data || []) as unknown as WhitelistedAdmin[]);
         } catch (error) {
             console.error("Error fetching admins:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchSellers = async () => {
-        setLoading(true);
-        try {
-            const { data, error } = await supabase
-                .from("sellers")
-                .select("*")
-                .order("created_at", { ascending: false });
-
-            if (error) throw error;
-            setSellers(data || []);
-        } catch (error) {
-            console.error("Error fetching sellers:", error);
-            alert("Failed to load sellers");
         } finally {
             setLoading(false);
         }
@@ -214,85 +176,13 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
         }
     };
 
-    const generateSellerCode = () => {
-        return Math.floor(10000000 + Math.random() * 90000000).toString();
-    };
-
-    const handleAddSeller = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setSubmitting(true);
-
-        try {
-            if (editingSeller) {
-                const { error } = await supabase
-                    .from("sellers")
-                    .update({
-                        name: formData.name,
-                        address: formData.address,
-                        phone: formData.phone,
-                        email: formData.email,
-                    })
-                    .eq("id", editingSeller.id);
-
-                if (error) throw error;
-                alert("Seller updated successfully!");
-            } else {
-                const code = generateSellerCode(); // Only generate for new
-                const { error } = await supabase.from("sellers").insert({
-                    name: formData.name,
-                    address: formData.address,
-                    phone: formData.phone,
-                    email: formData.email,
-                    seller_code: code,
-                });
-
-                if (error) throw error;
-                alert("Seller added successfully! Code: " + code);
-            }
-
-            setShowAddModal(false);
-            setEditingSeller(null);
-            setFormData({ name: "", address: "", phone: "", email: "" });
-            fetchSellers();
-        } catch (error) {
-            console.error("Error saving seller:", error);
-            alert("Failed to save seller");
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const handleEditSeller = (seller: Seller) => {
-        setEditingSeller(seller);
-        setFormData({
-            name: seller.name,
-            address: seller.address || "",
-            phone: seller.phone || "",
-            email: seller.email || "",
-        });
-        setShowAddModal(true);
-    };
-
-    const handleDeleteSeller = async (id: string) => {
-        if (!confirm("Are you sure? This will not delete associated registries but will prevent new ones.")) return;
-
-        try {
-            const { error } = await supabase.from("sellers").delete().eq("id", id);
-            if (error) throw error;
-            fetchSellers();
-        } catch (error) {
-            console.error("Error deleting seller:", error);
-            alert("Failed to delete seller");
-        }
-    };
-
     const handleInviteAdmin = async (e: React.FormEvent) => {
         e.preventDefault();
         setSubmitting(true);
         try {
             const email = inviteEmail.trim().toLowerCase();
             const { data, error } = await supabase.functions.invoke('create-staff-user', {
-                body: { email, password: invitePassword, role: inviteRole, name: inviteName },
+                body: { email, password: invitePassword, role: inviteRole, name: inviteName, territory: inviteRole === "field_executive" ? inviteTerritory : "" },
             });
             if (error) {
                 // Non-2xx responses carry the real reason in the response body.
@@ -304,6 +194,7 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
             setCreatedLogin({ email, password: invitePassword, existing: !!data?.existing, role: inviteRole });
             setInviteEmail("");
             setInviteName("");
+            setInviteTerritory("");
             setInvitePassword(generateTempPassword());
             fetchAdmins();
         } catch (error) {
@@ -336,11 +227,6 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
         }
     };
 
-    const filteredSellers = sellers.filter(s =>
-        s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.seller_code.includes(searchTerm)
-    );
-
     const filteredRegistrations = registrations.filter(r =>
         r.verification_uid.toLowerCase().includes(searchTerm.toLowerCase()) ||
         r.customer_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -355,32 +241,19 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
         <AdminLayout role={currentRole} email={currentUserEmail} title={TAB_TITLE[activeTab]}>
             <SEO title={`${TAB_TITLE[activeTab]} - Neoplatron Admin`} noindex />
             <div>
-                {/* Toolbar (Search & Add) - Only show for sellers/registrations */}
+                {/* Toolbar (Search & Add) - Warranty registrations only */}
                 {activeTab !== 'admins' && (
                     <div className="flex flex-col sm:flex-row gap-4 mb-8 justify-between">
                         <div className="relative flex-1 max-w-md">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
                             <input
                                 type="text"
-                                placeholder={activeTab === 'sellers' ? "Search sellers..." : "Search by UID, Name, Phone..."}
+                                placeholder="Search by UID, Name, Phone..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="w-full pl-10 pr-4 py-2 rounded-lg border border-border dark:border-d-border bg-white dark:bg-d-bg-light focus:outline-none focus:ring-2 focus:ring-primary"
                             />
                         </div>
-                        {activeTab === 'sellers' && (
-                            <button
-                                onClick={() => {
-                                    setEditingSeller(null);
-                                    setFormData({ name: "", address: "", phone: "", email: "" });
-                                    setShowAddModal(true);
-                                }}
-                                className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
-                            >
-                                <UserPlus className="w-4 h-4" />
-                                Add New Seller
-                            </button>
-                        )}
                         {activeTab === 'registrations' && (
                             <button
                                 onClick={fetchRegistrations}
@@ -395,70 +268,6 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
 
                 {/* Content Area */}
                 <div className="bg-white dark:bg-d-bg-light rounded-xl border border-border dark:border-d-border shadow-sm min-h-[500px] overflow-hidden">
-                    {/* SELLERS TAB */}
-                    {activeTab === 'sellers' && (
-                        <div className="p-0">
-                            {loading ? (
-                                <BrandLoader text="Loading sellers..." />
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left">
-                                        <thead className="bg-bg dark:bg-d-bg border-b border-border dark:border-d-border">
-                                            <tr>
-                                                <th className="p-4 font-medium text-text-muted">Seller Name</th>
-                                                <th className="p-4 font-medium text-text-muted">Code</th>
-                                                <th className="p-4 font-medium text-text-muted">Contact</th>
-                                                <th className="p-4 font-medium text-text-muted text-right">Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border dark:divide-d-border">
-                                            {filteredSellers.map((seller) => (
-                                                <tr key={seller.id} className="hover:bg-bg/50 dark:hover:bg-d-bg/50">
-                                                    <td className="p-4 font-medium text-text dark:text-d-text">{seller.name}</td>
-                                                    <td className="p-4">
-                                                        <span className="px-2 py-1 bg-primary/10 text-primary rounded text-sm font-mono">
-                                                            {seller.seller_code}
-                                                        </span>
-                                                    </td>
-                                                    <td className="p-4 text-text-muted text-sm">
-                                                        <div>{seller.phone}</div>
-                                                        <div>{seller.email}</div>
-                                                    </td>
-                                                    <td className="p-4 text-right flex justify-end gap-2">
-                                                        <button
-                                                            onClick={() => handleEditSeller(seller)}
-                                                            className="p-2 hover:bg-primary/10 text-text-muted hover:text-primary rounded-lg transition-colors"
-                                                            title="Edit"
-                                                        >
-                                                            <Edit className="w-4 h-4" />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDeleteSeller(seller.id)}
-                                                            className="p-2 hover:bg-red-50 dark:hover:bg-red-900/10 text-text-muted hover:text-red-500 rounded-lg transition-colors"
-                                                            title="Delete"
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            {filteredSellers.length === 0 && (
-                                                <tr>
-                                                    <td colSpan={4} className="p-12 text-center text-text-muted">
-                                                        <div className="flex flex-col items-center justify-center">
-                                                            <Search className="w-12 h-12 mb-4 opacity-20" />
-                                                            <p>No sellers found matching your search.</p>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
                     {/* REGISTRATIONS TAB */}
                     {activeTab === 'registrations' && (
                         <div className="p-0">
@@ -616,13 +425,26 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
                                                 <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Role</label>
                                                 <select
                                                     value={inviteRole}
-                                                    onChange={(e) => setInviteRole(e.target.value as 'admin' | 'telecaller')}
+                                                    onChange={(e) => setInviteRole(e.target.value as 'admin' | 'telecaller' | 'field_executive')}
                                                     className="w-full px-4 py-2 rounded-lg border border-border dark:border-d-border bg-white dark:bg-d-bg-light"
                                                 >
                                                     <option value="telecaller">Telecaller (leads only)</option>
-                                                    <option value="admin">Admin (sellers, warranty, leads)</option>
+                                                    <option value="field_executive">Field executive (visits and prospects only)</option>
+                                                    <option value="admin">Admin (partners, field sales, warranty, leads)</option>
                                                 </select>
                                             </div>
+                                            {inviteRole === 'field_executive' && (
+                                                <div>
+                                                    <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Territory (optional)</label>
+                                                    <input
+                                                        type="text"
+                                                        value={inviteTerritory}
+                                                        onChange={(e) => setInviteTerritory(e.target.value)}
+                                                        className="w-full px-4 py-2 rounded-lg border border-border dark:border-d-border bg-white dark:bg-d-bg-light focus:ring-1 focus:ring-primary outline-hidden"
+                                                        placeholder="e.g. Haryana, Punjab"
+                                                    />
+                                                </div>
+                                            )}
                                             <div>
                                                 <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Temporary password</label>
                                                 <div className="flex gap-2">
@@ -710,73 +532,6 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
                     )}
                 </div>
             </div>
-
-            {/* Add Seller Modal */}
-            {showAddModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-d-bg-light rounded-xl w-full max-w-md p-6 shadow-2xl">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xl font-bold text-text dark:text-d-text">{editingSeller ? "Edit Seller" : "Add New Seller"}</h3>
-                            <button onClick={() => setShowAddModal(false)} className="text-text-muted hover:text-text dark:hover:text-d-text">
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-                        <form onSubmit={handleAddSeller} className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Business Name</label>
-                                <input
-                                    required
-                                    value={formData.name}
-                                    onChange={e => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                                    className="w-full px-4 py-2 rounded-lg border border-border dark:border-d-border bg-bg dark:bg-d-bg focus:ring-1 focus:ring-primary outline-hidden"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Email</label>
-                                <input
-                                    type="email"
-                                    value={formData.email}
-                                    onChange={e => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                                    className="w-full px-4 py-2 rounded-lg border border-border dark:border-d-border bg-bg dark:bg-d-bg focus:ring-1 focus:ring-primary outline-hidden"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Phone</label>
-                                <input
-                                    type="tel"
-                                    value={formData.phone}
-                                    onChange={e => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                                    className="w-full px-4 py-2 rounded-lg border border-border dark:border-d-border bg-bg dark:bg-d-bg focus:ring-1 focus:ring-primary outline-hidden"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium text-text dark:text-d-text mb-1">Address</label>
-                                <textarea
-                                    value={formData.address}
-                                    onChange={e => setFormData(prev => ({ ...prev, address: e.target.value }))}
-                                    className="w-full px-4 py-2 rounded-lg border border-border dark:border-d-border bg-bg dark:bg-d-bg focus:ring-1 focus:ring-primary outline-hidden h-24 resize-none"
-                                />
-                            </div>
-                            <div className="pt-4 flex gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAddModal(false)}
-                                    className="flex-1 py-2 px-4 rounded-lg border border-border dark:border-d-border hover:bg-bg dark:hover:bg-d-bg transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={submitting}
-                                    className="flex-1 py-2 px-4 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors flex justify-center"
-                                >
-                                    {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : (editingSeller ? "Update Seller" : "Create Seller")}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
 
             {/* Warranty View Modal */}
             {selectedWarranty && (

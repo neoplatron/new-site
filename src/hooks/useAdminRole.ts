@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../integrations/supabase/client";
 
-export type StaffRole = "master" | "admin" | "telecaller";
+export type StaffRole = "master" | "admin" | "telecaller" | "field_executive";
 
 type Info = { role: StaffRole | null; email: string; userId: string };
 

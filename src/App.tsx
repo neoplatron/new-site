@@ -16,6 +16,23 @@ import AdminDashboard from "./pages/AdminDashboard";
 import LeadsDashboard from "./pages/admin/LeadsDashboard";
 import StaffDashboard from "./pages/admin/StaffDashboard";
 import Timesheet from "./pages/admin/Timesheet";
+import PartnersAdmin from "./pages/admin/Partners";
+import PartnerSettings from "./pages/admin/PartnerSettings";
+import PartnerOrders from "./pages/admin/PartnerOrders";
+import AllSales from "./pages/admin/AllSales";
+import NetworkDashboard from "./pages/admin/NetworkDashboard";
+import FieldWork from "./pages/admin/FieldWork";
+import FieldSales from "./pages/admin/FieldSales";
+import Prospects from "./pages/admin/Prospects";
+import PartnerLogin from "./pages/partner/PartnerLogin";
+import PartnerDashboard from "./pages/partner/PartnerDashboard";
+import PartnerSales from "./pages/partner/PartnerSales";
+import PartnerStock from "./pages/partner/PartnerStock";
+import PartnerOrdersPage from "./pages/partner/PartnerOrders";
+import PartnerWarranty from "./pages/partner/PartnerWarranty";
+import PartnerNetwork from "./pages/partner/PartnerNetwork";
+import PartnerProfile from "./pages/partner/PartnerProfile";
+import { PARTNER_TYPES } from "./components/partners/partnerTypes";
 import Partners from "./pages/Partners";
 import Locations from "./pages/Locations";
 import MoneyBackPolicy from "./pages/MoneyBackPolicy";
@@ -33,7 +50,7 @@ import InstallationForm from "./pages/forms/InstallationForm";
 
 function AppContent() {
   const location = useLocation();
-  const isAdminRequest = /^\/(admin|team)(\/|$)/.test(location.pathname);
+  const isAdminRequest = /^\/(admin|team|dealer|distributor|franchise)(\/|$)/.test(location.pathname);
   // Link-in-bio page renders standalone, without site chrome
   const isBareLayout = isAdminRequest || location.pathname === "/links";
 
@@ -81,15 +98,16 @@ function AppContent() {
           <Route key={`${base}-d`} path={`${base}/dashboard`} element={<ProtectedRoute><StaffDashboard /></ProtectedRoute>} />,
           <Route key={`${base}-l`} path={`${base}/leads`} element={<ProtectedRoute><LeadsDashboard /></ProtectedRoute>} />,
           <Route key={`${base}-t`} path={`${base}/timesheet`} element={<ProtectedRoute><Timesheet /></ProtectedRoute>} />,
+          <Route key={`${base}-f`} path={`${base}/field-work`} element={<ProtectedRoute><FieldWork /></ProtectedRoute>} />,
         ])}
-        <Route
-          path="/admin/sellers"
-          element={
-            <ProtectedRoute>
-              <AdminDashboard tab="sellers" />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/admin/sellers" element={<Navigate to="/admin/partners" replace />} />
+        <Route path="/admin/partners" element={<ProtectedRoute><PartnersAdmin /></ProtectedRoute>} />
+        <Route path="/admin/field" element={<ProtectedRoute><FieldSales /></ProtectedRoute>} />
+        <Route path="/admin/prospects" element={<ProtectedRoute><Prospects /></ProtectedRoute>} />
+        <Route path="/admin/sales" element={<ProtectedRoute><AllSales /></ProtectedRoute>} />
+        <Route path="/admin/network" element={<ProtectedRoute><NetworkDashboard /></ProtectedRoute>} />
+        <Route path="/admin/orders" element={<ProtectedRoute><PartnerOrders /></ProtectedRoute>} />
+        <Route path="/admin/partner-settings" element={<ProtectedRoute><PartnerSettings /></ProtectedRoute>} />
         <Route
           path="/admin/warranty"
           element={
@@ -108,6 +126,18 @@ function AppContent() {
         />
         {/* Telecallers use /team URLs; same login and pages */}
         <Route path="/team" element={<AdminLogin />} />
+        {/* Partner portals: one per partner type, each sees only its own permissions */}
+        {PARTNER_TYPES.flatMap((t) => [
+          <Route key={`${t}-login`} path={`/${t}`} element={<PartnerLogin portal={t} />} />,
+          <Route key={`${t}-r`} path={`/${t}/reset-password`} element={<ResetPassword />} />,
+          <Route key={`${t}-d`} path={`/${t}/dashboard`} element={<ProtectedRoute><PartnerDashboard portal={t} /></ProtectedRoute>} />,
+          <Route key={`${t}-s`} path={`/${t}/sales`} element={<ProtectedRoute><PartnerSales portal={t} /></ProtectedRoute>} />,
+          <Route key={`${t}-k`} path={`/${t}/stock`} element={<ProtectedRoute><PartnerStock portal={t} /></ProtectedRoute>} />,
+          <Route key={`${t}-o`} path={`/${t}/orders`} element={<ProtectedRoute><PartnerOrdersPage portal={t} /></ProtectedRoute>} />,
+          <Route key={`${t}-w`} path={`/${t}/warranty`} element={<ProtectedRoute><PartnerWarranty portal={t} /></ProtectedRoute>} />,
+          <Route key={`${t}-n`} path={`/${t}/network`} element={<ProtectedRoute><PartnerNetwork portal={t} /></ProtectedRoute>} />,
+          <Route key={`${t}-p`} path={`/${t}/profile`} element={<ProtectedRoute><PartnerProfile portal={t} /></ProtectedRoute>} />,
+        ])}
         <Route path="*" element={<NotFound />} />
       </Routes>
       {!isBareLayout && <Footer />}

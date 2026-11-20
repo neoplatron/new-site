@@ -1,6 +1,6 @@
 import BrandLoader from "../../components/admin/BrandLoader";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { BellRing, Clock, Download, Phone, Plus, RefreshCw, Search, SlidersHorizontal, Upload, X } from "lucide-react";
 import WhatsAppIcon from "../../components/leads/WhatsAppIcon";
 import AdminLayout from "../../components/admin/AdminLayout";
@@ -50,6 +50,10 @@ const avatarCls = (name: string) => AVATAR_TINTS[[...name].reduce((n, ch) => n +
 
 export default function LeadsDashboard() {
   const { role, email, userId, loading: roleLoading } = useAdminRole();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (role === "field_executive") navigate("/team/field-work", { replace: true });
+  }, [role, navigate]);
   const [params, setParams] = useSearchParams();
   const [showFilters, setShowFilters] = useState(false);
   // Phones render cards in pages so thousands of leads don't slow scrolling.
