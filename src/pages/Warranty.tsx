@@ -329,6 +329,7 @@ const RegistrationForm = ({
     avgFuelEconomy: "",
   });
 
+  const isBackdateSeller = formData.sellerCode.trim() === "24143946";
   const [sellerId, setSellerId] = useState<string | null>(null);
   const [sellerVerified, setSellerVerified] = useState(false);
 
@@ -612,20 +613,23 @@ const RegistrationForm = ({
       // which made "today" look like the future for the first hours after midnight in timezones ahead of UTC.
       const todayStr = dateInput(0);
       if (formData.installationDate > todayStr) return { isValid: false, message: "Date cannot be in the future" };
-      if (formData.installationDate < dateInput(-2)) return { isValid: false, message: "Installation Date must be today or within the previous 2 days" };
 
       if (!formData.invoiceNumber.trim()) return { isValid: false, message: "Invoice Number is required" };
       if (!formData.invoiceDate) return { isValid: false, message: "Invoice Date is required" };
       if (formData.invoiceDate > todayStr) return { isValid: false, message: "Invoice Date cannot be in the future" };
 
-      // Installation and invoice dates must be at most 2 days apart (inputs are YYYY-MM-DD).
-      const toDay = (d: string) => {
-        const [y, m, day] = d.split("-").map(Number);
-        return Date.UTC(y, m - 1, day) / 86400000;
-      };
-      if (Math.abs(toDay(formData.installationDate) - toDay(formData.invoiceDate)) > 2) {
-        return { isValid: false, message: "Installation Date and Invoice Date must be within 2 days of each other" };
+      // Seller code 24143946 may register with any past installation/invoice date.
+      if (!isBackdateSeller) {
+        if (formData.installationDate < dateInput(-2)) return { isValid: false, message: "Installation Date must be today or within the previous 2 days" };
+        const toDay = (d: string) => {
+          const [y, m, day] = d.split("-").map(Number);
+          return Date.UTC(y, m - 1, day) / 86400000;
+        };
+        if (Math.abs(toDay(formData.installationDate) - toDay(formData.invoiceDate)) > 2) {
+          return { isValid: false, message: "Installation Date and Invoice Date must be within 2 days of each other" };
+        }
       }
+
       if (!formData.installedBy.trim()) return { isValid: false, message: "Installed By (Technician/Mechanic) Name is required" };
       if (!formData.installProductType) return { isValid: false, message: "Product Type is required" };
       if (!formData.kitSerialNumber.trim()) return { isValid: false, message: "Kit Serial Number is required" };
@@ -1202,11 +1206,11 @@ const RegistrationForm = ({
                   type="date"
                   value={formData.installationDate}
                   onChange={handleChange}
-                  min={dateInput(-2)}
+                  min={isBackdateSeller ? undefined : dateInput(-2)}
                   max={dateInput(0)}
                   required
                 />
-                <p className="text-xs text-text-muted mt-1">Today or the previous 2 days only</p>
+                <p className="text-xs text-text-muted mt-1">{isBackdateSeller ? "Any past date up to today" : "Today or the previous 2 days only"}</p>
               </div>
               <InputField label="Invoice Number" name="invoiceNumber" value={formData.invoiceNumber} onChange={handleChange} required />
               <div className="relative">
@@ -1216,11 +1220,11 @@ const RegistrationForm = ({
                   type="date"
                   value={formData.invoiceDate}
                   onChange={handleChange}
-                  min={formData.installationDate ? dateInput(-2, formData.installationDate) : dateInput(-4)}
-                  max={formData.installationDate ? [dateInput(0), dateInput(2, formData.installationDate)].sort()[0] : dateInput(0)}
+                  min={isBackdateSeller ? undefined : formData.installationDate ? dateInput(-2, formData.installationDate) : dateInput(-4)}
+                  max={isBackdateSeller || !formData.installationDate ? dateInput(0) : [dateInput(0), dateInput(2, formData.installationDate)].sort()[0]}
                   required
                 />
-                <p className="text-xs text-text-muted mt-1">Must be within 2 days of the installation date</p>
+                <p className="text-xs text-text-muted mt-1">{isBackdateSeller ? "Any past date up to today" : "Must be within 2 days of the installation date"}</p>
               </div>
               <InputField label="Installed By (Technician/Mechanic) Name" name="installedBy" value={formData.installedBy} onChange={handleChange} required />
               <SelectField

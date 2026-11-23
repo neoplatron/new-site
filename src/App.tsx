@@ -50,6 +50,8 @@ import InstallationForm from "./pages/forms/InstallationForm";
 
 function AppContent() {
   const location = useLocation();
+  // On admin.<domain>, the root opens the admin login instead of the public home page.
+  const isAdminHost = window.location.hostname.startsWith("admin.");
   const isAdminRequest = /^\/(admin|team|dealer|distributor|franchise)(\/|$)/.test(location.pathname);
   // Link-in-bio page renders standalone, without site chrome
   const isBareLayout = isAdminRequest || location.pathname === "/links";

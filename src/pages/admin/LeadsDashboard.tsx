@@ -1,7 +1,7 @@
 import BrandLoader from "../../components/admin/BrandLoader";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { BellRing, Clock, Download, Phone, Plus, RefreshCw, Search, SlidersHorizontal, Upload, X } from "lucide-react";
+import { BellRing, Calendar, Car, Clock, Download, MapPin, Phone, PhoneCall, Plus, RefreshCw, Search, SlidersHorizontal, Upload, X } from "lucide-react";
 import WhatsAppIcon from "../../components/leads/WhatsAppIcon";
 import AdminLayout from "../../components/admin/AdminLayout";
 import SEO from "../../components/SEO";
@@ -150,6 +150,18 @@ export default function LeadsDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leads, params]);
 
+  // Counts for the quick status chips, scoped to the chosen enquiry type.
+  const statusCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    const type = get("type");
+    leads.forEach((l) => {
+      if (type && (l.inquiry_type ?? "installation") !== type) return;
+      c[l.status] = (c[l.status] ?? 0) + 1;
+    });
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leads, params]);
+
   const exportCsv = (rows: Lead[]) => {
     downloadCsv(`neoplatron-leads-${new Date().toISOString().slice(0, 10)}.csv`, [
       ["Enquired", "Name", "Mobile", "City", "State", "Install on", "Vehicle", "Engine", "Status", "Calls", "Last called", "Next follow-up", "Visit date", "Remark"],
@@ -186,7 +198,7 @@ export default function LeadsDashboard() {
   const tick = "w-4 h-4 accent-primary cursor-pointer";
   // Outline a filter that is currently narrowing the list.
   const on = (k: string) => (get(k) ? "ring-1 ring-primary/60" : "");
-  const activeFilterCount = ["state", "status", "target", "cc", "from", "to", "follow", "sort"].filter((k) => get(k)).length;
+  const activeFilterCount = ["state", "target", "cc", "from", "to", "follow", "sort"].filter((k) => get(k)).length;
   const hasFilters =["sort", "type","q","state", "status", "target", "cc", "from", "to", "mine", "follow", "bucket"].some((k) => get(k));
 
   return (
@@ -196,21 +208,21 @@ export default function LeadsDashboard() {
       title="Leads"
       actions={
         <>
-          <button onClick={load} className={ghostBtn} aria-label="Refresh">
+          <button data-tour="lead-refresh" onClick={load} className={ghostBtn} aria-label="Refresh">
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
           {/* Telecallers can view and call leads but not bulk-export them. */}
           {role !== "telecaller" && (
-            <button onClick={() => exportCsv(filtered)} aria-label="Export" className={ghostBtn}>
+            <button data-tour="lead-export" onClick={() => exportCsv(filtered)} aria-label="Export" className={ghostBtn}>
               <Download className="w-4 h-4" /><span className="hidden md:inline">Export</span>
             </button>
           )}
           {role === "master" && (
-            <button onClick={() => setShowImport(true)} aria-label="Import sheet" className={ghostBtn}>
+            <button data-tour="lead-import" onClick={() => setShowImport(true)} aria-label="Import sheet" className={ghostBtn}>
               <Upload className="w-4 h-4" /><span className="hidden md:inline">Import sheet</span>
             </button>
           )}
-          <button onClick={() => setShowAdd(true)} aria-label="Add enquiry" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-md shadow-emerald-600/25 active:scale-95 transition">
+          <button data-tour="lead-add" onClick={() => setShowAdd(true)} aria-label="Add enquiry" className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-md shadow-emerald-600/25 active:scale-95 transition">
             <Plus className="w-4 h-4" /><span className="hidden sm:inline">Add enquiry</span><span className="sm:hidden">Add</span>
           </button>
         </>
@@ -236,14 +248,8 @@ export default function LeadsDashboard() {
         {/* One toolbar card: enquiry type + search, filters, then quick state chips */}
         <section className="rounded-2xl bg-bg-light dark:bg-d-bg-light border border-border dark:border-d-border shadow-sm">
           <div className="flex flex-col xl:flex-row xl:items-center gap-3 p-3 md:p-4">
-            {/* Enquiry type: installation / franchise / distribution */}
-            <select className={`${sel} w-full md:hidden font-medium`} value={get("type")} onChange={(e) => setP("type", e.target.value)} aria-label="Enquiry type">
-              <option value="">All enquiries ({leads.length.toLocaleString("en-IN")})</option>
-              {INQUIRY_TYPES.map((t) => (
-                <option key={t} value={t}>{INQUIRY_META[t].label} ({typeCounts[t].toLocaleString("en-IN")})</option>
-              ))}
-            </select>
-            <div className="hidden md:flex gap-1 p-1 rounded-xl bg-border/30 w-fit max-w-full overflow-x-auto" role="tablist" aria-label="Enquiry type">
+            {/* Enquiry type: one tap, with counts */}
+            <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-3 px-3 md:mx-0 md:px-0 xl:flex-1 py-0.5" role="tablist" aria-label="Enquiry type" data-tour="lead-types">
               {(["", ...INQUIRY_TYPES] as const).map((t) => {
                 const active = get("type") === t;
                 return (
@@ -252,17 +258,17 @@ export default function LeadsDashboard() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setP("type", t)}
-                    className={`shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition ${active ? "bg-bg-light dark:bg-d-bg-light text-primary shadow-sm" : "text-text-muted dark:text-d-text-muted hover:text-text dark:hover:text-d-text"}`}
+                    className={`shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-10 pl-4 pr-2.5 rounded-full text-sm font-semibold border transition active:scale-95 ${active ? "bg-primary text-white border-primary shadow-md shadow-primary/25" : "bg-bg-light dark:bg-d-bg-light border-border dark:border-d-border text-text-muted dark:text-d-text-muted hover:border-primary/50"}`}
                   >
-                    {t ? INQUIRY_META[t].label : "All"}
-                    <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${active ? "bg-primary/10" : "bg-border/40"}`}>{(t ? typeCounts[t] : leads.length).toLocaleString("en-IN")}</span>
+                    {t ? INQUIRY_META[t].label : "All enquiries"}
+                    <span className={`min-w-6 px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums text-center ${active ? "bg-white/20" : "bg-border/50 dark:bg-d-border"}`}>{(t ? typeCounts[t] : leads.length).toLocaleString("en-IN")}</span>
                   </button>
                 );
               })}
             </div>
 
             <div className="flex gap-2 xl:ml-auto xl:w-80 2xl:w-96">
-              <div className="relative flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0" data-tour="lead-search">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
                 <input className={`${sel} w-full pl-9 pr-9`} placeholder="Search name, mobile, vehicle, city" value={get("q")} onChange={(e) => setP("q", e.target.value)} />
                 {get("q") && (
@@ -272,6 +278,7 @@ export default function LeadsDashboard() {
                 )}
               </div>
               <button
+                data-tour="lead-filters-btn"
                 onClick={() => setShowFilters((v) => !v)}
                 aria-expanded={showFilters}
                 className={`md:hidden shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-lg border text-sm font-medium shadow-sm ${showFilters || activeFilterCount ? "border-primary text-primary" : "border-border dark:border-d-border"}`}
@@ -285,17 +292,43 @@ export default function LeadsDashboard() {
             </div>
           </div>
 
+          {/* Status + follow-up quick filters: always visible, one tap */}
+          <div className="px-3 md:px-4 pb-3" data-tour="lead-status">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-text-muted dark:text-d-text-muted mb-1.5">Show me</div>
+            <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-3 px-3 md:mx-0 md:px-0 md:flex-wrap py-0.5">
+              {(() => {
+                const chip = (active: boolean) =>
+                  `shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] font-medium border transition active:scale-95 ${active ? "bg-primary/10 border-primary text-primary" : "bg-bg-light dark:bg-d-bg-light border-border dark:border-d-border hover:border-primary/50"}`;
+                return (
+                  <>
+                    <button onClick={() => setP("status", "")} className={chip(!get("status"))} aria-pressed={!get("status")}>Any status</button>
+                    {STATUSES.map((st) => (
+                      <button key={st} onClick={() => setP("status", get("status") === st ? "" : st)} className={chip(get("status") === st)} aria-pressed={get("status") === st}>
+                        <span className={`w-2 h-2 rounded-full ${STATUS_META[st].cls.split(" ").find((c) => c.startsWith("text-")) ? "bg-current" : "bg-primary"} ${STATUS_META[st].cls.split(" ").find((c) => c.startsWith("text-")) ?? ""}`} />
+                        {STATUS_META[st].label}
+                        <span className="tabular-nums text-[11px] opacity-70">{(statusCounts[st] ?? 0).toLocaleString("en-IN")}</span>
+                      </button>
+                    ))}
+                    <span className="shrink-0 w-px h-6 self-center bg-border dark:bg-d-border mx-0.5" />
+                    <button onClick={() => setP("follow", get("follow") === "overdue" ? "" : "overdue")} className={chip(get("follow") === "overdue")} aria-pressed={get("follow") === "overdue"}>
+                      <Clock className="w-3.5 h-3.5 text-red-500" />Overdue
+                    </button>
+                    <button onClick={() => setP("follow", get("follow") === "today" ? "" : "today")} className={chip(get("follow") === "today")} aria-pressed={get("follow") === "today"}>
+                      <Clock className="w-3.5 h-3.5 text-amber-500" />Due today
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+
           {/* Collapsible on phones, always shown on desktop */}
-          <div className={`${showFilters ? "grid" : "hidden"} md:grid grid-cols-2 lg:grid-cols-4 gap-2 px-3 md:px-4 pb-3 md:pb-4`}>
+          <div data-tour="lead-filters" className={`${showFilters ? "grid" : "hidden"} md:grid grid-cols-2 lg:grid-cols-4 gap-2 px-3 md:px-4 pb-3 md:pb-4`}>
             <select className={`${fsel} ${on("state")}`} value={get("state")} onChange={(e) => setP("state", e.target.value)} aria-label="State">
               <option value="">All states</option>
               {states.map((s) => <option key={s} value={s}>{s}</option>)}
               <option value="__none">No state given</option>
               <option value="__other">Other / unrecognised</option>
-            </select>
-            <select className={`${fsel} ${on("status")}`} value={get("status")} onChange={(e) => setP("status", e.target.value)} aria-label="Status">
-              <option value="">All statuses</option>
-              {STATUSES.map((s) => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
             </select>
             <select className={`${fsel} ${on("target")}`} value={get("target")} onChange={(e) => setP("target", e.target.value)} aria-label="Vehicle type">
               <option value="">Any vehicle type</option>
@@ -330,8 +363,8 @@ export default function LeadsDashboard() {
             ))}
           </div>
 
-          <div className="flex items-center gap-3 px-3 md:px-4 py-3 border-t border-border dark:border-d-border bg-bg/60 dark:bg-d-bg/40 rounded-b-2xl">
-            <span className="hidden md:inline shrink-0 text-[11px] font-semibold uppercase tracking-wider text-text-muted dark:text-d-text-muted">Top states</span>
+          <div data-tour="lead-states" className="flex items-center gap-3 px-3 md:px-4 py-3 border-t border-border dark:border-d-border bg-bg/60 dark:bg-d-bg/40 rounded-b-2xl">
+            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-text-muted dark:text-d-text-muted">Top states</span>
             <div className="flex gap-2 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap">
               {byState.map(([s, n]) => {
                 const active = s === "Unknown" ? get("state") === "__none" : get("state") === s;
@@ -368,13 +401,13 @@ export default function LeadsDashboard() {
         ) : (
           <>
             {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto rounded-2xl border border-border dark:border-d-border bg-bg-light dark:bg-d-bg-light shadow-sm">
+            <div data-tour="lead-list" className="hidden md:block overflow-x-auto rounded-2xl border border-border dark:border-d-border bg-bg-light dark:bg-d-bg-light shadow-sm">
               <table className="w-full text-left text-sm">
                 <thead className="bg-border/20 text-[11px] uppercase tracking-wider text-text-muted dark:text-d-text-muted">
                   <tr>
                     {canBulk && (
                       <th className="pl-3 py-3 w-8">
-                        <input type="checkbox" className={tick} checked={allSelected} onChange={toggleAll} aria-label={`Select all ${filtered.length} leads`} title="Select all leads matching the filters" />
+                        <input data-tour="lead-select" type="checkbox" className={tick} checked={allSelected} onChange={toggleAll} aria-label={`Select all ${filtered.length} leads`} title="Select all leads matching the filters" />
                       </th>
                     )}
                     {["Name", "Location", "Vehicle", "Status", "Last call", "Next follow-up"].map((h) => (
@@ -387,7 +420,7 @@ export default function LeadsDashboard() {
                   {filtered.slice(0, desktopLimit).map((l) => {
                     const overdue = bucketMap.get(l.id)?.includes("overdue");
                     return (
-                      <tr key={l.id} onClick={() => setOpenId(l.id)} className={`group border-t border-border/70 dark:border-d-border/70 hover:bg-primary/5 cursor-pointer transition-colors ${selected.has(l.id) ? "bg-primary/5" : ""}`}>
+                      <tr key={l.id} data-tour={filtered[0]?.id === l.id ? "lead-row" : undefined} onClick={() => setOpenId(l.id)} className={`group border-t border-border/70 dark:border-d-border/70 hover:bg-primary/5 cursor-pointer transition-colors ${selected.has(l.id) ? "bg-primary/5" : ""}`}>
                         {canBulk && (
                           <td className="pl-3 py-3 w-8" onClick={(e) => e.stopPropagation()}>
                             <input type="checkbox" className={tick} checked={selected.has(l.id)} onChange={() => toggleOne(l.id)} aria-label={`Select ${l.full_name}`} />
@@ -431,7 +464,7 @@ export default function LeadsDashboard() {
                         </td>
                         {/* Pinned to the right edge so Call / WhatsApp stay reachable on narrow screens */}
                         <td className="px-3 py-3 whitespace-nowrap text-right sticky right-0 bg-bg-light dark:bg-d-bg-light group-hover:bg-bg dark:group-hover:bg-d-bg transition-colors" onClick={(e) => e.stopPropagation()}>
-                          <a href={`tel:${l.mobile}`} className="inline-flex p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors mr-1.5" aria-label="Call" title="Call"><Phone className="w-4 h-4" /></a>
+                          <a data-tour={filtered[0]?.id === l.id ? "lead-call" : undefined} href={`tel:${l.mobile}`} className="inline-flex p-2 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors mr-1.5" aria-label="Call" title="Call"><Phone className="w-4 h-4" /></a>
                           <a href={waLink(l.mobile)} target="_blank" rel="noreferrer" className="inline-flex p-2 rounded-lg bg-emerald-600/10 text-emerald-600 hover:bg-emerald-600 hover:text-white transition-colors" aria-label="WhatsApp" title="WhatsApp"><WhatsAppIcon className="w-4 h-4" /></a>
                         </td>
                       </tr>
@@ -447,53 +480,70 @@ export default function LeadsDashboard() {
             </div>
 
             {/* Mobile cards */}
-            <div className="md:hidden space-y-3">
+            <div data-tour="lead-list" className="md:hidden space-y-3">
               {canBulk && (
-                <label className="flex items-center gap-2 px-1 text-sm font-medium">
-                  <input type="checkbox" className={tick} checked={allSelected} onChange={toggleAll} />
-                  Select all {filtered.length.toLocaleString("en-IN")}
+                <label className="flex items-center gap-3 min-h-11 px-3.5 rounded-xl bg-bg-light dark:bg-d-bg-light border border-border dark:border-d-border text-sm font-medium">
+                  <input data-tour="lead-select" type="checkbox" className={tick} checked={allSelected} onChange={toggleAll} />
+                  Select all {filtered.length.toLocaleString("en-IN")} leads
                 </label>
               )}
               {filtered.slice(0, mobileLimit).map((l) => {
                 const overdue = bucketMap.get(l.id)?.includes("overdue");
+                const info = isPartner(l)
+                  ? [INQUIRY_META[l.inquiry_type].label, l.occupation, l.territory].filter(Boolean).join(" · ")
+                  : [l.vehicle, l.install_target].filter(Boolean).join(" · ");
                 return (
-                  <div key={l.id} onClick={() => setOpenId(l.id)} className="rounded-2xl border border-border dark:border-d-border bg-bg-light dark:bg-d-bg-light p-3.5 shadow-sm active:scale-[0.99] transition space-y-3">
+                  <div
+                    key={l.id}
+                    data-tour={filtered[0]?.id === l.id ? "lead-row" : undefined}
+                    onClick={() => setOpenId(l.id)}
+                    className={`relative overflow-hidden rounded-2xl border bg-bg-light dark:bg-d-bg-light p-4 pl-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_26px_-16px_rgba(15,23,42,0.25)] active:scale-[0.99] transition space-y-3 ${selected.has(l.id) ? "border-primary ring-2 ring-primary/30" : "border-border dark:border-d-border"}`}
+                  >
+                    {/* Colour edge: red = overdue, amber = follow-up set, blue = nothing scheduled */}
+                    <span className={`absolute inset-y-0 left-0 w-1.5 ${overdue ? "bg-red-500" : l.next_followup_at ? "bg-amber-400" : "bg-primary/30"}`} />
                     <div className="flex items-start gap-3">
                       {canBulk && (
                         <span className="self-center -m-2 p-2" onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" className={`${tick} block`} checked={selected.has(l.id)} onChange={() => toggleOne(l.id)} aria-label={`Select ${l.full_name}`} />
                         </span>
                       )}
-                      <div className={`w-10 h-10 shrink-0 rounded-full font-semibold text-sm flex items-center justify-center ${avatarCls(l.full_name)}`}>{initialsOf(l.full_name)}</div>
+                      <div className={`w-11 h-11 shrink-0 rounded-full font-bold text-sm flex items-center justify-center ${avatarCls(l.full_name)}`}>{initialsOf(l.full_name)}</div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold truncate">{l.full_name}</div>
-                        <div className="text-xs text-text-muted dark:text-d-text-muted truncate">{locationOf(l.city, l.state) || "Location not given"}</div>
+                        <div className="font-bold text-[15px] leading-snug break-words">{l.full_name}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span className={`whitespace-nowrap px-2 py-0.5 text-[11px] font-semibold rounded-full border ${STATUS_META[l.status].cls}`}>{STATUS_META[l.status].label}</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-text-muted dark:text-d-text-muted min-w-0">
+                            <MapPin className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{locationOf(l.city, l.state) || "Location not given"}</span>
+                          </span>
+                        </div>
                       </div>
-                      <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 text-[11px] font-medium rounded-full border ${STATUS_META[l.status].cls}`}>{STATUS_META[l.status].label}</span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-xs text-text-muted dark:text-d-text-muted">
-                      <span className="truncate">
-                        {isPartner(l)
-                          ? [INQUIRY_META[l.inquiry_type].label, l.occupation, l.territory].filter(Boolean).join(" · ")
-                          : [l.vehicle, l.install_target].filter(Boolean).join(" · ") || "-"}
-                      </span>
-                      <span className="shrink-0">{fmtDate(l.created_at)} · {l.call_count} call{l.call_count === 1 ? "" : "s"}</span>
+
+                    <div className="grid grid-cols-1 gap-1.5 text-xs text-text-muted dark:text-d-text-muted">
+                      {info && <div className="flex items-center gap-2 min-w-0"><Car className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{info}</span></div>}
+                      <div className="flex items-center gap-4">
+                        <span className="inline-flex items-center gap-2"><Calendar className="w-3.5 h-3.5 shrink-0" />Enquired {fmtDate(l.created_at)}</span>
+                        <span className="inline-flex items-center gap-2"><PhoneCall className="w-3.5 h-3.5 shrink-0" />{l.call_count === 0 ? "Not called yet" : `${l.call_count} call${l.call_count === 1 ? "" : "s"}`}</span>
+                      </div>
                     </div>
+
                     {l.next_followup_at && (
-                      <div className={`flex items-start gap-2 text-xs rounded-lg px-2.5 py-2 ${overdue ? "bg-red-500/10 text-red-600" : "bg-amber-500/10 text-amber-700 dark:text-amber-500"}`}>
-                        <Clock className="w-3.5 h-3.5 mt-px shrink-0" />
+                      <div className={`flex items-start gap-2.5 text-xs rounded-xl px-3 py-2.5 ${overdue ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-500"}`}>
+                        <Clock className="w-4 h-4 mt-px shrink-0" />
                         <span className="min-w-0">
-                          <span className="font-semibold">{overdue ? "Overdue" : "Follow-up"} · {fmtDateTime(l.next_followup_at)}</span>
-                          {l.followup_note && <span className="block truncate opacity-90">{l.followup_note}</span>}
+                          <span className="block font-bold">{overdue ? "Overdue follow-up" : "Next follow-up"}</span>
+                          <span className="block font-medium">{fmtDateTime(l.next_followup_at)}</span>
+                          {l.followup_note && <span className="block opacity-90 break-words">{l.followup_note}</span>}
                         </span>
                       </div>
                     )}
+
                     <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                      <a href={`tel:${l.mobile}`} className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary text-white text-sm font-medium active:scale-[0.98] transition">
-                        <Phone className="w-4 h-4" />{l.mobile}
+                      <a data-tour={filtered[0]?.id === l.id ? "lead-call" : undefined} href={`tel:${l.mobile}`} className="flex-1 min-w-0 inline-flex items-center justify-center gap-2 h-12 rounded-xl bg-primary text-white text-[15px] font-semibold shadow-md shadow-primary/25 active:scale-[0.98] transition">
+                        <Phone className="w-4 h-4 shrink-0" /><span className="truncate">Call {l.mobile}</span>
                       </a>
-                      <a href={waLink(l.mobile)} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="inline-flex items-center justify-center w-12 rounded-xl bg-emerald-600 text-white active:scale-[0.98] transition">
-                        <WhatsAppIcon className="w-5 h-5" />
+                      <a href={waLink(l.mobile)} target="_blank" rel="noreferrer" className="shrink-0 inline-flex items-center justify-center gap-2 h-12 px-4 rounded-xl bg-emerald-600 text-white text-sm font-semibold shadow-md shadow-emerald-600/25 active:scale-[0.98] transition">
+                        <WhatsAppIcon className="w-5 h-5" /><span className="hidden min-[400px]:inline">WhatsApp</span>
                       </a>
                     </div>
                   </div>
