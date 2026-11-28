@@ -143,3 +143,43 @@ export function parseSheet(text: string): { rows: ParsedRow[]; skipped: number; 
   return { rows, skipped, type };
 }
 
+
+// ---- Phone call-log export (id,name,number,duration,date_24h,type,...) ----
+export interface PhoneCall {
+  mobile: string;
+  at: string; // ISO
+  outcome: CallInsert["outcome"];
+  summary: string;
+}
+
+export function isCallLog(text: string): boolean {
+  const first = (text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "").toLowerCase();
+  return first.includes("number") && first.includes("date_24h") && first.includes("type");
+}
+
+export function parseCallLog(text: string): { calls: PhoneCall[]; skipped: number } {
+  const table = parseDelimited(text);
+  const h = (table[0] ?? []).map((x) => x.trim().toLowerCase());
+  const col = (n: string) => h.indexOf(n);
+  const [iNum, iDur, iDate, iType] = [col("number"), col("duration"), col("date_24h"), col("type")];
+  const calls: PhoneCall[] = [];
+  let skipped = 0;
+  for (const r of table.slice(1)) {
+    const mobile = normMobile(r[iNum] ?? "");
+    const m = (r[iDate] ?? "").trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (mobile.length < 10 || !m) { skipped++; continue; }
+    const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).toISOString();
+    const dur = parseInt(r[iDur] ?? "0", 10) || 0;
+    const type = (r[iType] ?? "").trim().toUpperCase();
+    const connected = (type === "OUTGOING" || type === "INCOMING") && dur > 0;
+    const label = type === "MISSED" ? "Missed incoming call" : type === "REJECTED" ? "Rejected call" : type === "INCOMING" ? "Incoming call" : "Outgoing call";
+    const mins = Math.floor(dur / 60), secs = dur % 60;
+    calls.push({
+      mobile, at,
+      outcome: connected ? "answered" : "not_answered",
+      summary: `${label}${connected ? ` (${mins ? mins + "m " : ""}${secs}s)` : ""} - phone call log`,
+    });
+  }
+  calls.sort((a, b) => a.at.localeCompare(b.at));
+  return { calls, skipped };
+}

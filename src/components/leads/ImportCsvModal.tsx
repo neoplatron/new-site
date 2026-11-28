@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Loader2, Upload, X } from "lucide-react";
 import { supabase } from "../../integrations/supabase/client";
-import { parseSheet, type ParsedRow } from "../../utils/leadsImport";
+import { parseSheet, isCallLog, parseCallLog, type ParsedRow, type PhoneCall } from "../../utils/leadsImport";
 import type { Database } from "../../integrations/supabase/types";
 
 type CallInsert = Database["public"]["Tables"]["lead_calls"]["Insert"];
@@ -14,13 +14,67 @@ interface Props {
 
 export default function ImportCsvModal({ userId, onClose, onDone }: Props) {
   const [parsed, setParsed] = useState<{ rows: ParsedRow[]; skipped: number; type: string } | null>(null);
+  const [log, setLog] = useState<{ calls: PhoneCall[]; skipped: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     setMsg("");
-    setParsed(parseSheet(await f.text()));
+    const text = await f.text();
+    if (isCallLog(text)) { setParsed(null); setLog(parseCallLog(text)); }
+    else { setLog(null); setParsed(parseSheet(text)); }
+  };
+
+  // Phone call-log import: attach each call to the lead with that mobile number.
+  const runLog = async () => {
+    if (!log) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const digits = (m: string) => m.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+      const leadsByMobile = new Map<string, { id: string; t: number }[]>();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("leads").select("id,mobile,created_at").order("created_at").range(from, from + 999);
+        if (error) throw error;
+        for (const l of data ?? []) {
+          const k = digits(l.mobile);
+          leadsByMobile.set(k, [...(leadsByMobile.get(k) ?? []), { id: l.id, t: new Date(l.created_at).getTime() }]);
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const have = new Set<string>();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("lead_calls").select("lead_id,created_at").eq("called_by_email", "Phone import").range(from, from + 999);
+        if (error) throw error;
+        for (const c of data ?? []) have.add(`${c.lead_id}|${new Date(c.created_at).getTime()}`);
+        if (!data || data.length < 1000) break;
+      }
+      let noLead = 0, dup = 0;
+      const rows: CallInsert[] = [];
+      for (const c of log.calls) {
+        const list = leadsByMobile.get(c.mobile);
+        if (!list) { noLead++; continue; }
+        const t = new Date(c.at).getTime();
+        // Latest lead enquired before the call, else the earliest one.
+        const lead = [...list].reverse().find((l) => l.t <= t) ?? list[0];
+        const key = `${lead.id}|${t}`;
+        if (have.has(key)) { dup++; continue; }
+        have.add(key);
+        rows.push({ lead_id: lead.id, called_by: userId, called_by_email: "Phone import", outcome: c.outcome, summary: c.summary, created_at: c.at });
+      }
+      for (let i = 0; i < rows.length; i += 100) {
+        const { error } = await supabase.from("lead_calls").insert(rows.slice(i, i + 100));
+        if (error) throw error;
+      }
+      setMsg(`Imported ${rows.length} call(s). ${noLead} had no matching lead, ${dup} already imported.`);
+      onDone();
+    } catch (e) {
+      console.error(e);
+      setMsg(e instanceof Error ? `Import failed: ${e.message}` : "Import failed");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const run = async () => {
@@ -110,10 +164,16 @@ export default function ImportCsvModal({ userId, onClose, onDone }: Props) {
             <div><b>{parsed.rows.filter((r) => r.lead.state).length}</b> have a state.</div>
           </div>
         )}
+        {log && (
+          <div className="text-sm text-text dark:text-d-text space-y-1">
+            <div>Detected a <b>phone call log</b>.</div>
+            <div><b>{log.calls.length}</b> calls found{log.skipped ? `, ${log.skipped} skipped (bad number/date)` : ""}. They are added to the call history of the lead with the same mobile number; numbers with no lead are skipped.</div>
+          </div>
+        )}
         {msg && <p className="text-sm text-text dark:text-d-text">{msg}</p>}
         <button
-          disabled={!parsed || !parsed.rows.length || busy}
-          onClick={run}
+          disabled={log ? !log.calls.length || busy : !parsed || !parsed.rows.length || busy}
+          onClick={log ? runLog : run}
           className="w-full py-2.5 rounded-lg bg-linear-to-r from-primary to-secondary text-white font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-2"
         >
           {busy && <Loader2 className="w-4 h-4 animate-spin" />}Import
