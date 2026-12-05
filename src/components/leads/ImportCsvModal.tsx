@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2, Upload, X } from "lucide-react";
 import { supabase } from "../../integrations/supabase/client";
 import { parseSheet, isCallLog, parseCallLog, type ParsedRow, type PhoneCall } from "../../utils/leadsImport";
+import { guessState } from "../../data/indianStates";
 import type { Database } from "../../integrations/supabase/types";
 
 type CallInsert = Database["public"]["Tables"]["lead_calls"]["Insert"];
@@ -50,6 +51,36 @@ export default function ImportCsvModal({ userId, onClose, onDone }: Props) {
         for (const c of data ?? []) have.add(`${c.lead_id}|${new Date(c.created_at).getTime()}`);
         if (!data || data.length < 1000) break;
       }
+      // Numbers with no lead (e.g. people who rang after an Instagram story) become new leads,
+      // dated at their first call, so their calls attach below.
+      const fresh = new Map<string, PhoneCall>();
+      for (const c of log.calls) if (!leadsByMobile.has(c.mobile) && !fresh.has(c.mobile)) fresh.set(c.mobile, c);
+      let created = 0;
+      const freshList = [...fresh.values()];
+      for (let i = 0; i < freshList.length; i += 100) {
+        const chunk = freshList.slice(i, i + 100);
+        const { data, error } = await supabase
+          .from("leads")
+          .upsert(chunk.map((c) => {
+            const place = /^india$/i.test(c.place) ? "" : c.place;
+            return {
+              created_at: c.at,
+              source: "phone" as const,
+              inquiry_type: "installation" as const,
+              full_name: c.name && digits(c.name) !== c.mobile ? c.name : c.mobile,
+              mobile: c.mobile,
+              city: place ? place.split(",")[0].trim() : null,
+              state: guessState(place) || null,
+              status: "new" as const,
+            };
+          }), { onConflict: "mobile,created_at", ignoreDuplicates: true })
+          .select("id,mobile,created_at");
+        if (error) throw error;
+        for (const l of data ?? []) {
+          leadsByMobile.set(digits(l.mobile), [{ id: l.id, t: new Date(l.created_at).getTime() }]);
+          created++;
+        }
+      }
       let noLead = 0, dup = 0;
       const rows: CallInsert[] = [];
       for (const c of log.calls) {
@@ -67,7 +98,7 @@ export default function ImportCsvModal({ userId, onClose, onDone }: Props) {
         const { error } = await supabase.from("lead_calls").insert(rows.slice(i, i + 100));
         if (error) throw error;
       }
-      setMsg(`Imported ${rows.length} call(s). ${noLead} had no matching lead, ${dup} already imported.`);
+      setMsg(`Imported ${rows.length} call(s) and created ${created} new lead(s). ${noLead} could not be matched, ${dup} already imported.`);
       onDone();
     } catch (e) {
       console.error(e);
@@ -167,7 +198,7 @@ export default function ImportCsvModal({ userId, onClose, onDone }: Props) {
         {log && (
           <div className="text-sm text-text dark:text-d-text space-y-1">
             <div>Detected a <b>phone call log</b>.</div>
-            <div><b>{log.calls.length}</b> calls found{log.skipped ? `, ${log.skipped} skipped (bad number/date)` : ""}. They are added to the call history of the lead with the same mobile number; numbers with no lead are skipped.</div>
+            <div><b>{log.calls.length}</b> calls found{log.skipped ? `, ${log.skipped} skipped (bad number/date)` : ""}. They are added to the call history of the lead with the same mobile number; numbers with no lead become new leads (source: phone).</div>
           </div>
         )}
         {msg && <p className="text-sm text-text dark:text-d-text">{msg}</p>}

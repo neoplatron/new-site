@@ -34,6 +34,7 @@ import {
 import ThreeDCarousel from "../components/ThreeDCarousel";
 import SavingsCalculator from "../components/SavingsCalculator";
 import SEO from "../components/SEO";
+import CertificationStrip from "../components/CertificationStrip";
 import "./Home.css";
 
 const Home = () => {
@@ -483,6 +484,8 @@ const Home = () => {
               </div>
             </div>
           </div>
+
+          <CertificationStrip />
         </div>
 
       </section>

@@ -148,6 +148,8 @@ export function parseSheet(text: string): { rows: ParsedRow[]; skipped: number; 
 export interface PhoneCall {
   mobile: string;
   at: string; // ISO
+  name: string;
+  place: string;
   outcome: CallInsert["outcome"];
   summary: string;
 }
@@ -161,7 +163,7 @@ export function parseCallLog(text: string): { calls: PhoneCall[]; skipped: numbe
   const table = parseDelimited(text);
   const h = (table[0] ?? []).map((x) => x.trim().toLowerCase());
   const col = (n: string) => h.indexOf(n);
-  const [iNum, iDur, iDate, iType] = [col("number"), col("duration"), col("date_24h"), col("type")];
+  const [iNum, iDur, iDate, iType, iName, iGeo] = [col("number"), col("duration"), col("date_24h"), col("type"), col("name"), col("geocoded_location")];
   const calls: PhoneCall[] = [];
   let skipped = 0;
   for (const r of table.slice(1)) {
@@ -175,7 +177,7 @@ export function parseCallLog(text: string): { calls: PhoneCall[]; skipped: numbe
     const label = type === "MISSED" ? "Missed incoming call" : type === "REJECTED" ? "Rejected call" : type === "INCOMING" ? "Incoming call" : "Outgoing call";
     const mins = Math.floor(dur / 60), secs = dur % 60;
     calls.push({
-      mobile, at,
+      mobile, at, name: (r[iName] ?? "").trim(), place: (r[iGeo] ?? "").trim(),
       outcome: connected ? "answered" : "not_answered",
       summary: `${label}${connected ? ` (${mins ? mins + "m " : ""}${secs}s)` : ""} - phone call log`,
     });

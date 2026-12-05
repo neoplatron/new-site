@@ -17,6 +17,7 @@ import { our_mission, our_vision } from "../constants/images";
 import FloatingParticles from "../components/FloatingParticles";
 import VideoReviews from "../components/VideoReviews";
 import SEO from "../components/SEO";
+import Certifications from "../components/Certifications";
 
 const AboutUs = () => {
   const milestones = [
@@ -930,6 +931,7 @@ const AboutUs = () => {
         </div>
       </section>
 
+      <Certifications />
 
       {/* Manufacturing Story Section */}
       <section className="py-8 sm:py-12 lg:py-16 px-4 sm:px-6 lg:px-8">
