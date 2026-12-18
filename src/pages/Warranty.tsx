@@ -27,6 +27,7 @@ import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "../integration
 import { validateSellerCode, searchWarranty } from "../api/warrantyAPI";
 import WarrantyTermsAcceptance from "../components/WarrantyTermsAcceptance";
 import SEO from "../components/SEO";
+import BeforeMileagePhotos, { uploadBeforePhoto, MAX_BEFORE_PHOTOS, type BeforePhoto } from "../components/BeforeMileagePhotos";
 import { OdometerSample, MileageSample } from "../components/SamplePhotos";
 import InstallationPhotoSlots, {
   MAX_EXTRA_PHOTOS,
@@ -77,6 +78,7 @@ interface WarrantyData {
   vehicle_number?: string;
   fuel_type?: string;
   kms_driven?: number;
+  before_mileage_photos?: BeforePhoto[] | null;
 }
 
 const formatDisplayDate = (value?: string | null): string => {
@@ -348,6 +350,8 @@ const RegistrationForm = ({
   const [errorMessage, setErrorMessage] = useState("");
   // Problems with a chosen file (too big, wrong type); shown next to the upload fields.
   const [uploadError, setUploadError] = useState("");
+  // Optional photos with the 5L reserve light on (before installing); can also be added later from Check Warranty.
+  const [beforePics, setBeforePics] = useState<File[]>([]);
   // Some vehicles don't display an average mileage; the odometer photo is accepted instead.
   const [noAvgDisplay, setNoAvgDisplay] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
@@ -818,6 +822,12 @@ const RegistrationForm = ({
           while (next < rest.length) await uploadOne(rest[next++]);
         };
         await Promise.all(Array.from({ length: Math.min(4, rest.length) }, worker));
+      }
+      if (mode === "vehicle") {
+        for (const [bi, pic] of beforePics.entries()) {
+          setSubmitProgress(`Uploading before-mileage photos (${bi + 1} of ${beforePics.length})...`);
+          try { await uploadBeforePhoto(uid, pic, formData.phone.trim()); } catch (e) { console.error("Before-mileage photo failed:", e); failed.push(`Before-mileage photo ${bi + 1}`); }
+        }
       }
       setFailedUploads(failed);
 
@@ -1378,6 +1388,31 @@ const RegistrationForm = ({
                     </div>
                   </div>
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-text dark:text-d-text mb-2">Before-Mileage Photos (5L Reserve) - optional</label>
+                  <input
+                    type="file" accept="image/*" multiple
+                    onChange={(e) => {
+                      const picked = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
+                      setBeforePics((prev) => [...prev, ...picked].slice(0, MAX_BEFORE_PHOTOS));
+                      e.target.value = "";
+                    }}
+                    className="block w-full text-sm"
+                  />
+                  <p className="text-xs text-text-muted mt-1">
+                    Photos with the reserve light on, taken before installing the kit (up to {MAX_BEFORE_PHOTOS}). Needed for any money-back claim. You can also add or change them later from Check Warranty.
+                  </p>
+                  {beforePics.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {beforePics.map((f, i) => (
+                        <li key={i} className="flex items-center gap-2 text-sm text-primary">
+                          <span className="truncate">{f.name}</span>
+                          <button type="button" onClick={() => setBeforePics((p) => p.filter((_, j) => j !== i))} className="ml-auto text-red-500 text-xs">Remove</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 {uploadError && (
                   <div role="alert" className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-3">
                     <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
@@ -1772,6 +1807,12 @@ const CheckWarranty = ({ mode }: { mode: WarrantyMode }) => {
           </div>
 
           {/* Actions */}
+          <BeforeMileagePhotos
+            uid={warrantyData.verification_uid}
+            photos={warrantyData.before_mileage_photos ?? []}
+            onChange={(p) => setWarrantyData((w) => (w ? { ...w, before_mileage_photos: p } : w))}
+          />
+
           <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-border dark:border-d-border">
             <button
               onClick={() => setWarrantyData(null)}

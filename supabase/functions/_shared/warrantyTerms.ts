@@ -58,6 +58,11 @@ export const WARRANTY_TERMS: TermSection[] = [
       { n: "3.5.", text: "Check the air filter, If found dirty clean it or replace it. Air filter plays an important role in the SFC (Specified Fuel Consumption)." },
       { n: "3.6.", text: "SFC / Mileage is directly dependent on Driving Style, Traffic Conditions and Engine Condition. As per EPA (Environment Protection Act 1986), best SFC/mileage is always calculated at economy speed 80kmph or 2000RPM drive in a 4 wheel vehicle. Neoplatron Hydrogen Kits are calibrated on the same to give the best." },
       { n: "3.7.", text: "Change Engine Oil on/before first 2000 kms, drive must / compulsory because oil will contaminate due to decarbonization of the engine and may jam the strainer in the oil chamber. The manufacturer is not responsible directly or indirectly for any problem arising on failure of the first time drain and replacement of oil. Top up liquid after / on every 15,000/30,000 based on the model of the kit." },
+      {
+        n: "3.8.",
+        text: "After installing the kit and completing 4 full tanks of fuel, the following must compulsorily be changed:",
+        bullets: ["Engine oil.", "Oil filter.", "Air filter.", "Spark plug."],
+      },
     ],
   },
   {
@@ -125,6 +130,7 @@ export const WARRANTY_TERMS: TermSection[] = [
       { n: "7.1.13.", text: "Commercial or industrial use outside the application approved by the Company." },
       { n: "7.1.14.", text: "Damage resulting from modifications to the vehicle/engine after installation." },
       { n: "7.1.15.", text: "Any consequential damage caused by an unrelated vehicle or engine failure." },
+      { n: "7.1.16.", text: "Breaking or tampering with the equipment seal. If the seal is broken, the warranty and money-back guarantee are not applicable, and no excuses will be accepted." },
     ],
   },
   {
@@ -232,9 +238,22 @@ export const WARRANTY_TERMS: TermSection[] = [
       { n: "16.2.", text: "A refund request or assessment of whether the Kit is working as expected may be considered only after the Kit has been used regularly for at least 10 days or has completed 2,000 kilometres of use, as applicable. Neoplatron may determine the appropriate assessment period based on the circumstances." },
       { n: "16.3.", text: "To be eligible for consideration, the customer must provide reasonable proof that the expected mileage improvement has not been achieved. Neoplatron may conduct or require a mileage test following its standard SOP, which is the accurate testing procedure: (a) fill 5 litres of fuel when the reserve light comes on; (b) reset Trip A to zero; (c) drive on the 5 litres until the reserve light comes on again, and note the distance on Trip A; (d) repeat the test 3 times in city driving and 3 times on the highway. The customer must allow reasonable time and access for the company or its authorised representative to carry out the test." },
       { n: "16.4.", text: "Any refund is subject to verification of the claim and prior acceptance or approval by Neoplatron India Pvt. Ltd. The company will consider a refund only where the claim is found to be genuine and the applicable conditions have been met." },
-      { n: "16.5.", text: "If a refund is approved, the refund amount will exclude the 5% GST amount and the applicable installation and deinstallation charges." },
-      { n: "16.6.", text: "Spare-parts and wiring charges will also be deducted from the refund. These charges are approximately Rs. 3,000 in total; the actual amount may vary depending on the parts and work required." },
+      { n: "16.5.", text: "If the customer has followed all conditions, cooperated with the inspection and provided the \"before\" photos (with the 5 litre reserve light on) to the mechanic or installer, Rs. 6,000 + 5% GST will be deducted from the amount paid. This money-back charge covers installation, spare parts and labour charges." },
+      { n: "16.6.", text: "Mileage complaints must be taken to the mechanic/garage for physical inspection. The customer must support and cooperate fully with the mechanic during the inspection." },
       { n: "16.7.", text: "Meeting the mileage thresholds alone does not automatically guarantee a refund. The claim remains subject to valid evidence, testing where required, verification of the circumstances, and written approval by Neoplatron India Pvt. Ltd., subject to applicable law." },
+      { n: "16.8.", text: "Any money-back must be claimed through the concerned mechanical garage, physically (in person at the garage)." },
+      {
+        n: "16.9.",
+        text: "Only 50% of the money will be given if the customer:",
+        bullets: [
+          "Does not provide the \"before\" photos with the 5 litre reserve light on.",
+          "Does not go to the garage.",
+          "Does not support or cooperate with the physical inspection.",
+        ],
+      },
+      { n: "16.10.", text: "The equipment seal must not be broken. If the seal is broken, the warranty and money-back guarantee are not applicable, and no excuses will be accepted." },
+      { n: "16.11.", text: "Tampering with or modifying the system makes the customer ineligible for the money-back guarantee; only Rs. 25,000 will be returned." },
+      { n: "16.12.", text: "If any of the conditions above are not followed, the customer is not eligible for the money-back guarantee. If all conditions are followed, only Rs. 6,000 + 5% GST is deducted." },
     ],
   },
   {

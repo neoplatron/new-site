@@ -13,7 +13,8 @@ const UPLOAD_WINDOW_MS = 30 * 60 * 1000;
 const ALLOWED_TYPES = /^(image\/(jpeg|png|webp|heic|heif|gif)|application\/pdf)$/;
 
 interface UploadPayload {
-  action?: "upload" | "finalize";
+  action?: "upload" | "finalize" | "before-photo" | "before-photo-remove";
+  phone?: string; // customer phone, proves ownership when editing after the upload window
   verificationUid: string;
   slot?: string; // "invoice" | "rc" | "front" | ... | "extra1"
   label?: string;
@@ -207,6 +208,65 @@ const finalize = async (verificationUid: string) => {
   return json({ ok: true, sheetUrl: `https://docs.google.com/spreadsheets/d/${sheetId}` });
 };
 
+const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-10);
+
+// Add or remove a "before" mileage photo (5L reserve light on). Allowed at any time
+// by the customer (phone number must match the registration) or by a signed-in staff member.
+const beforePhoto = async (req: Request, payload: UploadPayload) => {
+  const { verificationUid, name, type, data } = payload;
+  if (!verificationUid) return json({ error: "Missing fields" }, 400);
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: r, error } = await supabase
+    .from("warranty_registrations")
+    .select("id, verification_uid, customer_name, phone, created_at, drive_folder_id, drive_folder_url, before_mileage_photos")
+    .eq("verification_uid", verificationUid)
+    .maybeSingle();
+  if (error || !r) return json({ error: "Registration not found" }, 404);
+
+  let allowed = !!payload.phone && digits(payload.phone) === digits(r.phone); // no time limit
+  if (!allowed) {
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (jwt) {
+      const { data: u } = await supabase.auth.getUser(jwt);
+      allowed = !!u?.user;
+    }
+  }
+  if (!allowed) return json({ error: "Not allowed. Phone number does not match this warranty." }, 403);
+
+  const list: Record<string, unknown>[] = Array.isArray(r.before_mileage_photos) ? r.before_mileage_photos : [];
+
+  if (payload.action === "before-photo-remove") {
+    const next = list.filter((p) => p.slot !== payload.slot);
+    await supabase.from("warranty_registrations").update({ before_mileage_photos: next }).eq("id", r.id);
+    return json({ photos: next });
+  }
+
+  if (!name || !type || !data) return json({ error: "Missing fields" }, 400);
+  if (!/^image\//.test(type) || !ALLOWED_TYPES.test(type)) return json({ error: "Only image files are allowed" }, 400);
+  if (list.length >= 6) return json({ error: "Maximum 6 before-mileage photos" }, 400);
+  const commaAt = data.indexOf(",");
+  if (commaAt < 0) return json({ error: "Invalid file data" }, 400);
+  const bytes = Uint8Array.from(atob(data.slice(commaAt + 1)), (c) => c.charCodeAt(0));
+  if (bytes.length > MAX_BYTES) return json({ error: "File too large (max 15 MB)" }, 413);
+
+  const token = await getAccessToken();
+  let folderId: string = r.drive_folder_id;
+  let folderUrl: string = r.drive_folder_url;
+  if (!folderId) {
+    const rootId = await findOrCreateFolder(token, ROOT_FOLDER_NAME);
+    folderId = await findOrCreateFolder(token, `${r.verification_uid} - ${safeName(r.customer_name)}`, rootId);
+    folderUrl = `https://drive.google.com/drive/folders/${folderId}`;
+    await supabase.from("warranty_registrations").update({ drive_folder_id: folderId, drive_folder_url: folderUrl }).eq("id", r.id);
+  }
+  const slot = `before${Date.now().toString(36)}`;
+  const label = `Before Mileage (5L reserve) ${list.length + 1}`;
+  const file = await uploadFile(token, folderId, `${label}.${extFor(type, name)}`, type, bytes, slot);
+  const url: string = file.webViewLink ?? `https://drive.google.com/file/d/${file.id}/view`;
+  const next = [...list, { slot, label, name, type, url, fileId: file.id, addedAt: new Date().toISOString() }];
+  await supabase.from("warranty_registrations").update({ before_mileage_photos: next }).eq("id", r.id);
+  return json({ photos: next });
+};
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -215,6 +275,7 @@ Deno.serve(async (req: Request) => {
     const payload: UploadPayload = await req.json();
     const { verificationUid, slot, name, type, data } = payload;
 
+    if (payload.action === "before-photo" || payload.action === "before-photo-remove") return await beforePhoto(req, payload);
     if (payload.action === "finalize") return await finalize(verificationUid);
 
     if (!verificationUid || !slot || !name || !type || !data) return json({ error: "Missing fields" }, 400);

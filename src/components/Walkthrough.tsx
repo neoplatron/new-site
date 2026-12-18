@@ -150,13 +150,22 @@ export default function Walkthrough({ portal, steps }: { portal: string; steps: 
     if (run && run.portal === portal) { setTour(buildRef.current()); setI(run.i); setOpen(true); }
   }, [portal]);
 
-  // Count this login and decide whether to open.
+  // Skip: say where the guided tour can be found again, pointing at the menu bar and its button.
+  const skip = useCallback(() => {
+    try { sessionStorage.removeItem(RUN_KEY); } catch { /* ignore */ }
+    dir.current = 1;
+    setTour([{ title: UI.byeTitle, icon: HelpCircle, target: "tour", fallback: "more", summary: UI.byeSummary, points: [UI.byePoint1, UI.byePoint2] }]);
+    setI(0);
+    setBye(true);
+  }, []);
+
+  // Count this login; on the first one only, point out where the guided tour is (it does not open the tour itself).
   useEffect(() => {
     let off = false;
     countLogin(portal).then((l) => {
       if (off || !l) return;
       // Give the page a moment to lay out its menu before measuring it.
-      if (l.fresh && !l.hidden && l.count <= AUTO_OPEN_UNTIL) setTimeout(() => !off && start(), 400);
+      if (l.fresh && !l.hidden && l.count <= AUTO_OPEN_UNTIL) setTimeout(() => !off && skip(), 400);
     });
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,14 +253,6 @@ export default function Walkthrough({ portal, steps }: { portal: string; steps: 
     setOpen(false);
   }, []);
 
-  // Skip: say where the guided tour can be found again, pointing at the menu bar and its button.
-  const skip = useCallback(() => {
-    try { sessionStorage.removeItem(RUN_KEY); } catch { /* ignore */ }
-    dir.current = 1;
-    setTour([{ title: UI.byeTitle, icon: HelpCircle, target: "tour", fallback: "more", summary: UI.byeSummary, points: [UI.byePoint1, UI.byePoint2] }]);
-    setI(0);
-    setBye(true);
-  }, []);
   const last = i === tour.length - 1;
   const next = useCallback(() => { dir.current = 1; if (last) close(); else setI((n) => n + 1); }, [last, close]);
   const back = useCallback(() => { dir.current = -1; setI((n) => Math.max(0, n - 1)); }, []);

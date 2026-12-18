@@ -1,4 +1,5 @@
 import BrandLoader from "../components/admin/BrandLoader";
+import BeforeMileagePhotos, { type BeforePhoto } from "../components/BeforeMileagePhotos";
 import { useEffect, useState } from "react";
 import { supabase } from "../integrations/supabase/client";
 import {
@@ -633,6 +634,12 @@ export default function AdminDashboard({ tab: activeTab }: { tab: Tab }) {
                                             </div>
                                         </div>
                                     )}
+                                    <BeforeMileagePhotos
+                                        asStaff
+                                        uid={selectedWarranty.verification_uid}
+                                        photos={((selectedWarranty as any).before_mileage_photos ?? []) as BeforePhoto[]}
+                                        onChange={(p) => setSelectedWarranty((w) => (w ? ({ ...w, before_mileage_photos: p } as any) : w))}
+                                    />
                                     {!selectedWarranty.invoice_data && !selectedWarranty.installation_photos && (
                                         <div className="p-8 border-2 border-dashed border-border dark:border-d-border rounded-lg text-center text-text-muted">
                                             No documents or photos uploaded.
